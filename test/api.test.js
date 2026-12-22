@@ -76,6 +76,25 @@ test('industry samples, imports and barcodes', async () => {
   await b.ok('POST', 'import', { store: 'main', items: [{ name: 'Tie', price: 2600, vat: 20, code: '501', stock: null }, { name: 'Belt', price: 1800, vat: 20, stock: 4, track: true }] });
   await b.ok('POST', 'industry', { type: 'cafe', store: 'main' }); s = await b.ok('GET', 'state'); const tie = s.products.find(p => p.id === 'tie'); assert.equal(tie.price, 2600); assert.equal(tie.cost, 900); assert.equal(tie.track, true); assert.equal(s.products.filter(p => p.sample).length, 10);
 });
+test('a forgotten password: the link works once, for the right person, and signs other devices out', async () => {
+  const { build } = await import('../server/app.js'), sent = [], a = await build({ url, publicUrl: 'https://pos.test', send: async m => { sent.push(m); } });
+  const until = async n => { for (let i = 0; sent.length < n; i++) { assert.ok(i < 200, 'no email'); await new Promise(r => setTimeout(r, 10)); } return sent[n - 1]; }, token = m => m.text.match(/https:\/\/pos\.test\/#reset=([\w-]{43})\n/)[1];
+  try {
+    const b = await business(a), c = client(a), reset = (t, password = 'a brand new one') => c.call('POST', 'reset', { token: t, password });
+    assert.deepEqual(await c.call('POST', 'forgot', { email: 'nobody@example.com' }), { status: 200, body: { ok: true } }); // says nothing about who has an account
+    await c.ok('POST', 'forgot', { email: b.email.toUpperCase() }); const old = token(await until(1)); assert.equal(sent[0].to, b.email);
+    await c.ok('POST', 'forgot', { email: b.email }); const t = token(await until(2)); assert.equal((await reset(old)).status, 400); // only the latest link works
+    assert.equal((await reset(t, 'short')).status, 400); assert.equal((await reset(t)).status, 200); await until(3);
+    assert.equal((await c.ok('GET', 'state')).shop.name, 'Shop'); assert.equal((await b.call('GET', 'state')).status, 401); assert.equal((await reset(t)).status, 400);
+    assert.equal((await b.call('POST', 'login', { email: b.email, password: 'correct horse' })).status, 401); await b.ok('POST', 'login', { email: b.email, password: 'a brand new one' });
+    // out of date, or sent to an address the account no longer uses
+    const db = new pg.Client({ connectionString: url }); await db.connect();
+    await c.ok('POST', 'forgot', { email: b.email }); const late = token(await until(4)); await db.query("UPDATE resets SET expires_at=now()-interval '1 second'"); assert.equal((await reset(late)).status, 400);
+    const d = await business(a); await c.ok('POST', 'forgot', { email: d.email }); const moved = token(await until(5)); await db.query('UPDATE members SET email=$1 WHERE email=$2', ['new@example.com', d.email]); await db.end(); assert.equal((await reset(moved)).status, 400);
+    for (let i = 0; i < 5; i++) await c.ok('POST', 'forgot', { email: 'new@example.com' }); await until(8); await new Promise(r => setTimeout(r, 100)); assert.equal(sent.length, 8); // three an hour to one address
+  } finally { await a.close(); }
+  assert.equal((await client(app).call('POST', 'forgot', { email: 'x@example.com' })).status, 404); // no mail account set up
+});
 test('sign-ups can be limited to people with a code', async () => {
   const { build } = await import('../server/app.js'), a = await build({ url, signupCode: 'sesame' });
   try {

@@ -4,7 +4,8 @@ import Fastify from 'fastify';
 import fstatic from '@fastify/static';
 import pg from 'pg';
 import { connect } from './db.js';
-import { COOKIE, RANK, cookie, hash, limiter, memberFor, startSession, tokenFrom, verify } from './auth.js';
+import { randomBytes } from 'node:crypto';
+import { COOKIE, RANK, cookie, digest, hash, limiter, memberFor, startSession, tokenFrom, verify } from './auth.js';
 import { INDUSTRIES } from '../shared/industries.js';
 import { fitOf } from '../shared/fit.js';
 import { receiptNo, refundNet, totals, vatOf, vatRate } from '../shared/money.js';
@@ -25,7 +26,7 @@ const saleLine = obj({ pid: str(80), name: str(80, 1), price: int(0), vat: { enu
 const product = obj({ name: str(80, 1), price: int(0), cost: nullable(int(0)), vat: { enum: [0, 5, 20] }, eat: bool, cat: str(40), code: str(60), sup: str(60), track: bool, min: nullable(int(0)), rq: nullable(int(1)), x: map(str(80)), sp: map(int(0)), stock: map(int(-1e6, 1e6)) }, ['name', 'price', 'vat']);
 const pin = str(8, 4), email = { ...str(200, 3), pattern: '^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$' };
 
-export async function build({ url, secure = false, trustProxy = false, signupCode = '', logger = false }) {
+export async function build({ url, secure = false, trustProxy = false, signupCode = '', send = null, publicUrl = '', logger = false }) {
   const db = connect(url), bus = new EventEmitter().setMaxListeners(0);
   const app = Fastify({ logger, trustProxy, bodyLimit: 4 * 1024 * 1024, ajv: { customOptions: { coerceTypes: false, removeAdditional: true } } });
 
@@ -85,7 +86,7 @@ export async function build({ url, secure = false, trustProxy = false, signupCod
       await c.query('COMMIT'); rep.header('set-cookie', cookie(token, secure)); return { ok: true };
     } catch (e) { await c.query('ROLLBACK'); throw e; } finally { c.release(); }
   });
-  app.get('/api/config', async () => ({ inviteOnly: !!signupCode }));
+  app.get('/api/config', async () => ({ inviteOnly: !!signupCode, emails: !!send }));
   app.post('/api/login', { schema: { body: obj({ email: str(200), password: str(200) }, ['email', 'password']) } }, async (req, rep) => {
     const key = req.body.email.trim().toLowerCase();
     if (!tries('ip' + req.ip + key) || !tries('em' + key)) throw fail(429, 'Too many attempts. Try again in 10 minutes.');
@@ -93,6 +94,40 @@ export async function build({ url, secure = false, trustProxy = false, signupCod
     if (!await verify(req.body.password, m?.password_hash)) throw fail(401, 'That email address and password do not match.');
     await db.pool.query('DELETE FROM sessions WHERE expires_at<now()');
     rep.header('set-cookie', cookie(await startSession(db.pool, m), secure)); return { ok: true };
+  });
+
+  /* A forgotten password: a link that works once, for an hour, sent to the address on the account. The reply is the
+     same, and as quick, whether or not the address has an account. */
+  const asks = limiter(20, 60 * 60e3), mails = limiter(3, 60 * 60e3), uses = limiter(20, 60 * 60e3);
+  const mailTo = (to, subject, text) => send({ to, subject, text }).catch(e => console.error('email not sent:', e.message));
+  const sendLink = async address => {
+    const { rows: [m] } = await db.pool.query('SELECT id,email FROM members WHERE lower(email)=$1 AND active AND password_hash IS NOT NULL', [address]);
+    if (!m) return;
+    const token = randomBytes(32).toString('base64url');
+    await db.pool.query("INSERT INTO resets(member_id,token_hash,email,expires_at) VALUES($1,$2,$3,now()+interval '1 hour') ON CONFLICT(member_id) DO UPDATE SET token_hash=$2,email=$3,expires_at=now()+interval '1 hour'", [m.id, digest(token), m.email]);
+    // the token goes after a #, which browsers never send to a server, so it stays out of web server logs
+    await mailTo(m.email, 'Choose a new POS password', `Someone asked for a new password for the POS account that uses this email address.\n\nTo choose a new password, open this link within the next hour:\n${publicUrl}/#reset=${token}\n\nIf it was not you, ignore this email. Your password has not changed.\n`);
+  };
+  app.post('/api/forgot', { schema: { body: obj({ email }, ['email']) } }, async req => {
+    if (!send) throw fail(404, 'Password emails are not set up yet. Ask whoever runs this POS to reset it for you.');
+    if (!asks(req.ip)) throw fail(429, 'Too many tries. Try again in an hour.');
+    const address = req.body.email.toLowerCase();
+    if (mails(address)) sendLink(address).catch(e => console.error('password link not made:', e.message));
+    return { ok: true };
+  });
+  app.post('/api/reset', { schema: { body: obj({ token: str(100, 1), password: str(200, 10) }, ['token', 'password']) } }, async (req, rep) => {
+    if (!uses(req.ip)) throw fail(429, 'Too many tries. Try again in an hour.');
+    const pw = await hash(req.body.password), c = await db.pool.connect(); let m;
+    try {
+      await c.query('BEGIN');
+      ({ rows: [m] } = await c.query('WITH r AS (DELETE FROM resets WHERE token_hash=$1 RETURNING *) UPDATE members m SET password_hash=$2 FROM r WHERE m.id=r.member_id AND r.expires_at>now() AND m.email=r.email AND m.active RETURNING m.*', [digest(req.body.token), pw]));
+      if (!m) throw fail(400, 'This link has expired or has already been used. Ask for a new one.');
+      await c.query('DELETE FROM sessions WHERE member_id=$1', [m.id]); // signs out anyone who knew the old password
+      rep.header('set-cookie', cookie(await startSession(c, m), secure));
+      await c.query('COMMIT');
+    } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; } finally { c.release(); }
+    if (send) mailTo(m.email, 'Your POS password was changed', 'The password for your POS account has just been changed, and every other device was signed out.\n\nIf it was not you, ask for a new password from the sign-in screen straight away.\n');
+    return { ok: true };
   });
   app.post('/api/logout', async (req, rep) => { const t = tokenFrom(req); if (t) await db.pool.query('DELETE FROM sessions WHERE token_hash=$1', [t]); rep.header('set-cookie', cookie('', secure)); return { ok: true }; });
 
@@ -125,6 +160,7 @@ export async function build({ url, secure = false, trustProxy = false, signupCod
     await c.query('UPDATE members SET name=$3,email=$4,role=$5,active=$6,password_hash=coalesce($7,password_hash),pin_hash=coalesce($8,pin_hash),pin_fails=0,locked_until=NULL WHERE id=$1 AND business_id=$2', [mid, B, b.name.trim(), b.email || null, b.role, b.active ?? true, b.password ? await hash(b.password) : null, b.pin ? await hash(b.pin) : null]);
     if (!(await c.query("SELECT 1 FROM members WHERE business_id=$1 AND role='owner' AND active AND email IS NOT NULL AND password_hash IS NOT NULL", [B])).rowCount) throw fail(400, 'Keep at least one active owner who can sign in with an email address.');
     if (b.active === false || b.password || b.pin) await c.query('DELETE FROM sessions WHERE member_id=$1 AND token_hash<>$2', [mid, tokenFrom(req)]);
+    if (b.active === false || b.password) await c.query('DELETE FROM resets WHERE member_id=$1', [mid]);
     await tell(c, B, 'state');
   });
 

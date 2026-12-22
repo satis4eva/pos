@@ -3,10 +3,16 @@ import assert from 'node:assert/strict';
 import test, { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { SMTPServer } from 'smtp-server';
+import { mailer } from '../server/mail.js';
 import { fresh } from './helpers.js';
 let app, browser, base; const png = fileURLToPath(new URL('barcode.png', import.meta.url));
-before(async () => { app = await fresh(); base = await app.listen({ port: 0, host: '127.0.0.1' }); browser = await chromium.launch(); });
-after(async () => { await browser.close(); await app.close(); });
+// a real mail server that keeps what it is sent
+const inbox = [], post = new SMTPServer({ authOptional: true, disabledCommands: ['STARTTLS'], onData(s, _, done) { let t = ''; s.on('data', d => t += d).on('end', () => { inbox.push(t); done(); }); } });
+before(async () => {
+  await new Promise(r => post.listen(0, '127.0.0.1', r)); const opts = { send: mailer({ SMTP_HOST: '127.0.0.1', SMTP_PORT: post.server.address().port, MAIL_FROM: 'POS <pos@example.com>' }) };
+  app = await fresh(opts); base = await app.listen({ port: 0, host: '127.0.0.1' }); browser = await chromium.launch(); });
+after(async () => { await browser.close(); await app.close(); post.close(); });
 
 async function till(name, size = { width: 1200, height: 760 }) {
   const ctx = await browser.newContext({ viewport: size, locale: 'en-GB' }), p = await ctx.newPage(), errors = []; p.setDefaultTimeout(8000);
@@ -77,4 +83,13 @@ test('a till reloads and sells with no connection, and forgets the business on s
   await p.waitForFunction(() => localStorage.getItem(Object.keys(localStorage).find(k => k.endsWith('-outbox'))) === '[]');
   await c('#me'); await c('[data-a=logout]'); await p.waitForSelector('#gate:not([hidden])'); assert.equal(await p.evaluate(() => localStorage.getItem('pos-state')), null);
   await h.ctx.setOffline(true); await p.reload(); await p.waitForSelector('#note:has-text("No connection")'); assert.equal(await p.locator('.tile').count(), 0); assert.deepEqual(h.errors, []);
+});
+
+test('someone who forgot their password chooses a new one from the email', async () => {
+  const h = await till('Forgetful', { width: 390, height: 780 }), { p } = h; await p.waitForSelector('.pick'); await h.ctx.clearCookies(); await p.reload();
+  await p.click('#g-forgot'); assert.equal(await p.isVisible('#g-pw'), false); await p.fill('#g-email', 'forgetful@example.com'); await h.shot('forgot'); await p.click('#g-go'); await p.waitForSelector('#g-say:has-text("on its way")'); assert.equal(await p.isVisible('#g-go'), false);
+  for (let i = 0; !inbox.length && i < 100; i++) await p.waitForTimeout(50); const mail = inbox[0].replace(/=\r\n/g, '').replace(/=3D/g, '='); assert.match(mail, /From: POS <pos@example.com>/);
+  await p.goto('about:blank'); await p.goto(base + mail.match(/\/#reset=[\w-]+/)[0]); assert.equal(await p.isVisible('#g-email'), false); await h.shot('reset');
+  await p.fill('#g-pw', 'short'); await p.click('#g-go'); await p.waitForSelector('#g-err:has-text("10 characters")'); await p.fill('#g-pw', 'a brand new one'); await p.click('#g-go'); await p.waitForSelector('#gate', { state: 'hidden' });
+  assert.equal((await h.state()).shop.name, 'Forgetful'); assert.equal(new URL(p.url()).hash, ''); assert.deepEqual(h.errors, []);
 });

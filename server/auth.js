@@ -15,7 +15,8 @@ export async function verify(secret, stored) {
 }
 
 export const RANK = { cashier: 1, manager: 2, owner: 3 };
-const DAYS = 30, digest = t => createHash('sha256').update(t).digest();
+const DAYS = 30;
+export const digest = t => createHash('sha256').update(t).digest();
 export const COOKIE = 'pos_session';
 
 export async function startSession(q, member) {

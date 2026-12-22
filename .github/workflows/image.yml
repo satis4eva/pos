@@ -16,6 +16,8 @@ jobs:
           docker network create proxy
           POS_VERSION=$GITHUB_SHA docker compose -p pos -f deploy/shared-server.compose.yaml up -d
           docker run --rm --network proxy curlimages/curl:8.10.1 -fsS --retry 20 --retry-delay 2 --retry-all-errors http://pos-app:3000/healthz
+          for i in $(seq 30); do docker logs pos-backup-1 2>&1 | grep 'test restored' && exit 0; sleep 2; done
+          docker logs pos-backup-1; exit 1
       - run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker push $IMAGE:$GITHUB_SHA

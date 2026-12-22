@@ -22,6 +22,51 @@ services:
       DATABASE_URL: postgres://pos:${POS_DB_PASSWORD}@db:5432/pos
       TRUST_PROXY: "1"
       SIGNUP_CODE: ${SIGNUP_CODE:-}
+      PUBLIC_URL: https://${DOMAIN}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+  # Every day: saves a copy, restores that copy into a spare database to prove it works, and keeps the last 14.
+  backup:
+    image: postgres:16
+    restart: unless-stopped
+    depends_on:
+      app: { condition: service_started }
+    environment:
+      PGHOST: db
+      PGUSER: postgres
+      PGPASSWORD: ${DB_ADMIN_PASSWORD}
+    volumes: ["backups:/backups"]
+    healthcheck:
+      test: ["CMD-SHELL", "find /backups -name 'pos-*.dump' -mmin -1560 | grep -q ."]
+      interval: 1m
+      start_period: 5m
+    mem_limit: 256m
+    init: true
+    command:
+      - sh
+      - -c
+      - |
+        copy() (
+          set -e
+          f=/backups/pos-$$(date -u +%Y-%m-%d-%H%M).dump
+          rm -f /backups/part
+          pg_dump -Fc -f /backups/part pos
+          dropdb --if-exists pos_check
+          createdb pos_check
+          pg_restore --exit-on-error -d pos_check /backups/part
+          n=$$(psql -d pos_check -tAc 'SELECT (SELECT count(*) FROM businesses) || $$q$$ businesses, $$q$$ || (SELECT count(*) FROM sales) || $$q$$ sales$$q$$')
+          dropdb pos_check
+          mv /backups/part "$$f"
+          ls -1 /backups/pos-*.dump | sort -r | tail -n +15 | xargs -r rm -f
+          echo "saved and test restored $$f: $$n"
+        )
+        while :; do
+          if ! find /backups -name 'pos-*.dump' -mmin -1430 | grep -q .; then copy || echo 'BACKUP FAILED, trying again in 10 minutes'; fi
+          sleep 600
+        done
   web:
     image: caddy:2
     restart: unless-stopped
@@ -31,4 +76,5 @@ services:
     volumes: ["certs:/data"]
 volumes:
   data:
+  backups:
   certs:
