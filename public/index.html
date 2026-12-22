@@ -84,12 +84,12 @@ fieldset{border:0;border-top:1px solid var(--line);padding:16px 0 0;margin:0;dis
 #gate{position:fixed;inset:0;z-index:5;background:var(--bg);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);overflow:auto}#gate[hidden]{display:none}
 #gate>div{background:var(--panel);color:#fff;padding:clamp(24px,6vw,80px);display:flex;flex-direction:column;justify-content:flex-end;gap:16px}#gate>div h1{font-size:clamp(40px,6vw,84px);letter-spacing:-.02em;line-height:.98}#gate>div p{max-width:36ch;font-size:18px;color:#b3bcc3}
 #gate form{padding:clamp(24px,6vw,80px);display:grid;gap:14px;align-content:center;max-width:560px;width:100%}#gate form h2{font-size:32px}#gate .link{background:none;text-decoration:underline;padding:0;justify-self:start}
-[data-hide]{display:none!important}
+label[hidden]{display:none}[data-hide]{display:none!important}
 @media(max-width:760px){#gate{grid-template-columns:1fr;align-content:start}#gate>div{padding:24px 16px}#gate>div h1{font-size:40px}#gate form{padding:24px 16px}}
 @media print{body{display:block;overflow:visible;background:#fff}body>*:not(#dlg){display:none!important}#dlg{position:static;width:auto;max-height:none;background:#fff}#dlg .dlg{padding:0}#dlg .dlg>*:not(.rcpt){display:none}.rcpt{box-shadow:none;padding:0;width:72mm;font-size:12px}}
 </style></head><body>
 <div id="gate" hidden><div><h1>Point of sale</h1><p>Till, stock and every store in one place, set up for your industry.</p></div>
-<form id="gform"><h2 id="g-title">Sign in</h2><div id="g-new" style="display:grid;gap:14px" hidden><label>Business name<input id="g-biz" maxlength="60" autocomplete="organization"></label><label>Your name<input id="g-name" maxlength="60" autocomplete="name"></label></div>
+<form id="gform"><h2 id="g-title">Sign in</h2><div id="g-new" style="display:grid;gap:14px" hidden><label>Business name<input id="g-biz" maxlength="60" autocomplete="organization"></label><label>Your name<input id="g-name" maxlength="60" autocomplete="name"></label><label id="g-codel" hidden>Invitation code<input id="g-code" maxlength="100" autocomplete="off"></label></div>
 <label>Email address<input id="g-email" type="email" required maxlength="200" autocomplete="username"></label><label>Password<input id="g-pw" type="password" required maxlength="200" autocomplete="current-password"></label><p class="bad" id="g-err" role="alert"></p><button class="go" id="g-go">Sign in</button><button type="button" class="link" data-a="gate" id="g-alt">Create an account for a business</button></form></div>
 <header><h1 id="shop">Point of sale</h1><select id="store" aria-label="Store" hidden></select><nav aria-label="Screens"><a href="#till">Till</a><a href="#sales">Sales</a><a href="#products" data-min="manager">Products</a><a href="#stock" data-min="manager">Stock</a><a href="#shop-details" data-min="owner">Setup</a></nav><button id="me" class="plain" data-a="who" hidden></button></header>
 <div id="note" role="status">Loading…</div>

@@ -25,7 +25,7 @@ const saleLine = obj({ pid: str(80), name: str(80, 1), price: int(0), vat: { enu
 const product = obj({ name: str(80, 1), price: int(0), cost: nullable(int(0)), vat: { enum: [0, 5, 20] }, eat: bool, cat: str(40), code: str(60), sup: str(60), track: bool, min: nullable(int(0)), rq: nullable(int(1)), x: map(str(80)), sp: map(int(0)), stock: map(int(-1e6, 1e6)) }, ['name', 'price', 'vat']);
 const pin = str(8, 4), email = { ...str(200, 3), pattern: '^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$' };
 
-export async function build({ url, secure = false, trustProxy = false, logger = false }) {
+export async function build({ url, secure = false, trustProxy = false, signupCode = '', logger = false }) {
   const db = connect(url), bus = new EventEmitter().setMaxListeners(0);
   const app = Fastify({ logger, trustProxy, bodyLimit: 4 * 1024 * 1024, ajv: { customOptions: { coerceTypes: false, removeAdditional: true } } });
 
@@ -71,8 +71,9 @@ export async function build({ url, secure = false, trustProxy = false, logger = 
 
   /* ---------- accounts ---------- */
   const tries = limiter(10, 10 * 60e3), signups = limiter(5, 60 * 60e3);
-  app.post('/api/signup', { schema: { body: obj({ business: str(60, 1), name: str(60, 1), email, password: str(200, 10) }, ['business', 'name', 'email', 'password']) } }, async (req, rep) => {
+  app.post('/api/signup', { schema: { body: obj({ business: str(60, 1), name: str(60, 1), email, password: str(200, 10), code: str(100) }, ['business', 'name', 'email', 'password']) } }, async (req, rep) => {
     if (!signups(req.ip)) throw fail(429, 'Too many new accounts from here. Try again in an hour.');
+    if (signupCode && req.body.code?.trim() !== signupCode) throw fail(403, 'That invitation code is not right.');
     const b = req.body, pw = await hash(b.password), c = await db.pool.connect();
     try {
       await c.query('BEGIN');
@@ -84,6 +85,7 @@ export async function build({ url, secure = false, trustProxy = false, logger = 
       await c.query('COMMIT'); rep.header('set-cookie', cookie(token, secure)); return { ok: true };
     } catch (e) { await c.query('ROLLBACK'); throw e; } finally { c.release(); }
   });
+  app.get('/api/config', async () => ({ inviteOnly: !!signupCode }));
   app.post('/api/login', { schema: { body: obj({ email: str(200), password: str(200) }, ['email', 'password']) } }, async (req, rep) => {
     const key = req.body.email.trim().toLowerCase();
     if (!tries('ip' + req.ip + key) || !tries('em' + key)) throw fail(429, 'Too many attempts. Try again in 10 minutes.');

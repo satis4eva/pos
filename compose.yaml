@@ -21,6 +21,7 @@ services:
     environment:
       DATABASE_URL: postgres://pos:${POS_DB_PASSWORD}@db:5432/pos
       TRUST_PROXY: "1"
+      SIGNUP_CODE: ${SIGNUP_CODE:-}
   web:
     image: caddy:2
     restart: unless-stopped

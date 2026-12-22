@@ -27,7 +27,7 @@ The tests delete everything in `pos_test`. The database user must not be a super
 
 ## Put it on a server
 
-Point a domain at a server with Docker, copy `.env.example` to `.env`, fill in the first three values, then run `docker compose up -d --build`. HTTPS is set up automatically. Back up the database daily, for example with `docker compose exec db pg_dump -U postgres pos`.
+Point a domain at a server with Docker, copy `.env.example` to `.env`, fill it in, then run `docker compose up -d --build`. HTTPS is set up automatically. On a server that already runs Caddy for other sites, use `deploy/shared-server.compose.yaml` instead, which uses the image that the Image workflow builds. Back up the database daily, for example with `docker compose exec db pg_dump -U postgres pos`.
 
 ## How it is built
 

@@ -4,12 +4,12 @@ import { migrate } from '../server/db.js';
 export const url = process.env.TEST_DATABASE_URL || 'postgres://pos:pos@localhost:5432/pos_test';
 
 /** A fresh, empty schema and a running app. Only ever point TEST_DATABASE_URL at a throwaway database. */
-export async function fresh() {
+export async function fresh(opts = {}) {
   if (!/test/.test(new URL(url).pathname)) throw new Error('The test database name must contain "test": its contents are deleted.');
   const c = new pg.Client({ connectionString: url }); await c.connect();
   await c.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public'); await c.end();
   const log = console.log; console.log = () => {}; await migrate(url); console.log = log;
-  return build({ url });
+  return build({ url, ...opts });
 }
 /** A signed-in browser stand-in that keeps its cookie. */
 export function client(app) {

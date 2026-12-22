@@ -76,3 +76,10 @@ test('industry samples, imports and barcodes', async () => {
   await b.ok('POST', 'import', { store: 'main', items: [{ name: 'Tie', price: 2600, vat: 20, code: '501', stock: null }, { name: 'Belt', price: 1800, vat: 20, stock: 4, track: true }] });
   await b.ok('POST', 'industry', { type: 'cafe', store: 'main' }); s = await b.ok('GET', 'state'); const tie = s.products.find(p => p.id === 'tie'); assert.equal(tie.price, 2600); assert.equal(tie.cost, 900); assert.equal(tie.track, true); assert.equal(s.products.filter(p => p.sample).length, 10);
 });
+test('sign-ups can be limited to people with a code', async () => {
+  const { build } = await import('../server/app.js'), a = await build({ url, signupCode: 'sesame' });
+  try {
+    const c = client(a), who = { business: 'X', name: 'Y', email: 'invited@example.com', password: 'correct horse' };
+    assert.equal((await c.call('POST', 'signup', who)).status, 403); assert.equal((await c.call('POST', 'signup', { ...who, code: 'sesame' })).status, 200);
+  } finally { await a.close(); }
+});

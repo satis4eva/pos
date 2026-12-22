@@ -1,0 +1,54 @@
+# Runs the POS on a server that already has a Caddy web server on another Docker network (PROXY_NETWORK).
+# It opens no ports. Caddy needs one site block: reverse_proxy pos-app:3000
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?set it}
+    volumes: ["data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 30
+    mem_limit: 512m
+
+  # The app signs in as an ordinary user: a superuser would skip the rules that keep businesses apart.
+  db-user:
+    image: postgres:16-alpine
+    restart: "no"
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      PGHOST: db
+      PGUSER: postgres
+      PGPASSWORD: ${DB_ADMIN_PASSWORD}
+      POS_DB_PASSWORD: ${POS_DB_PASSWORD}
+    command:
+      - sh
+      - -ec
+      - |
+        psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='pos'" | grep -q 1 || psql -v ON_ERROR_STOP=1 -c "CREATE ROLE pos LOGIN PASSWORD '$$POS_DB_PASSWORD'"
+        psql -tAc "SELECT 1 FROM pg_database WHERE datname='pos'" | grep -q 1 || psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE pos OWNER pos"
+
+  app:
+    image: ghcr.io/satis4eva/pos:${POS_VERSION:-latest}
+    restart: unless-stopped
+    depends_on:
+      db-user: { condition: service_completed_successfully }
+    environment:
+      DATABASE_URL: postgres://pos:${POS_DB_PASSWORD:?set it}@db:5432/pos
+      TRUST_PROXY: "1"
+      SIGNUP_CODE: ${SIGNUP_CODE:-}
+    networks:
+      default: {}
+      proxy: { aliases: [pos-app] }
+    mem_limit: 384m
+
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:?set it}
+
+volumes:
+  data:

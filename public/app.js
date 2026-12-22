@@ -304,9 +304,9 @@ addEventListener('hashchange',route);
 /* start */
 const note=m=>{$('note').textContent=m||'';$('note').hidden=!m};
 let signup=false;function drawGate(){$('g-title').textContent=signup?'Create an account':'Sign in';$('g-new').hidden=!signup;$('g-new').style.display=signup?'grid':'none';for(const i of['g-biz','g-name'])$(i).required=signup;$('g-go').textContent=signup?'Create account':'Sign in';$('g-alt').textContent=signup?'Sign in instead':'Create an account for a business';$('g-pw').autocomplete=signup?'new-password':'current-password';$('g-err').textContent=''}
-function gate(){device.clear();me=null;ear?.close();shut();note('');$('gate').hidden=false;drawGate();$('g-email').focus()}
+function gate(){device.clear();me=null;ear?.close();shut();note('');$('gate').hidden=false;drawGate();api('GET','config').then(c=>{$('g-codel').hidden=!c.inviteOnly}).catch(()=>{});$('g-email').focus()}
 $('gform').addEventListener('submit',async e=>{e.preventDefault();const g=$('g-go'),v=i=>$(i).value.trim();if(signup&&$('g-pw').value.length<10)return $('g-err').textContent='Use a password of at least 10 characters.';g.disabled=true;
-  try{await api('POST',signup?'signup':'login',{...(signup?{business:v('g-biz'),name:v('g-name')}:{}),email:v('g-email'),password:$('g-pw').value});$('g-pw').value='';await start()}catch(x){$('g-err').textContent=why(x)}g.disabled=false});
+  try{await api('POST',signup?'signup':'login',{...(signup?{business:v('g-biz'),name:v('g-name'),code:v('g-code')}:{}),email:v('g-email'),password:$('g-pw').value});$('g-pw').value='';await start()}catch(x){$('g-err').textContent=why(x)}g.disabled=false});
 function enter(b){space=b+'-';basket=ls.get('basket',[]);disc=ls.get('disc',null);mode=ls.get('mode','out');staff=ls.get('staff','');table=ls.get('table',null);store=ls.get('store','main');outbox=ls.get('outbox',[]);sales=[];team=[];dirty=false}
 const offline=()=>note('Offline. You can keep selling; sales are sent when the connection is back.');
 let ear=null;function connect(){ear?.close();ear=new EventSource('/api/events');let lost=!$('note').hidden;

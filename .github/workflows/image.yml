@@ -1,0 +1,23 @@
+name: Image
+on:
+  push: { branches: [main, hosted-version] }
+permissions: { contents: read, packages: write }
+env:
+  IMAGE: ghcr.io/satis4eva/pos
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t $IMAGE:$GITHUB_SHA --label org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY .
+      - name: Start it the way the server does
+        env: { DB_ADMIN_PASSWORD: a, POS_DB_PASSWORD: b, PROXY_NETWORK: proxy }
+        run: |
+          docker network create proxy
+          POS_VERSION=$GITHUB_SHA docker compose -p pos -f deploy/shared-server.compose.yaml up -d
+          docker run --rm --network proxy curlimages/curl:8.10.1 -fsS --retry 20 --retry-delay 2 --retry-all-errors http://pos-app:3000/healthz
+      - run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push $IMAGE:$GITHUB_SHA
+          docker tag $IMAGE:$GITHUB_SHA $IMAGE:latest
+          docker push $IMAGE:latest
