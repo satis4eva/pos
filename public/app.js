@@ -32,10 +32,13 @@ async function api(method,url,body){
   if(r.status===401&&me&&url!=='switch'&&url!=='login')gate();
   throw{status:r.status,error:j.error||'Something went wrong. Try again.'}}
 const why=e=>{if(!e?.error)console.error(e);return e?.error||'Something went wrong. Try again.'};
+const use=s=>{if(space!==s.business+'-')enter(s.business);({me,shop,products,levels,stores,members,held,orders,moves}=s);loaded=true};
+/* the last known items and settings, so a signed-in till can open with no connection. Cleared on sign-out. */
+const device={set(s){try{localStorage.setItem('pos-state',JSON.stringify(s))}catch{device.clear()}},get(){try{return JSON.parse(localStorage.getItem('pos-state'))}catch{return null}},clear(){try{localStorage.removeItem('pos-state')}catch{}}};
 let loading=null,again=false;
 async function refresh(){ // one at a time; a change that arrives meanwhile triggers one more
   if(loading){again=true;return loading}
-  loading=(async()=>{do{again=false;const s=await api('GET','state');if(space!==s.business+'-')enter(s.business);({me,shop,products,levels,stores,members,held,orders,moves}=s);loaded=true}while(again)})().finally(()=>loading=null);
+  loading=(async()=>{do{again=false;const s=await api('GET','state');use(s);device.set(s)}while(again)})().finally(()=>loading=null);
   await loading;outbox=outbox.filter(o=>!o.sent);fillShop();draw()}
 async function loadSales(){if(!me)return;const[a,b,st]=period();try{const r=await api('GET',`sales?from=${a}&to=${b}&store=${st==='all'?'':encodeURIComponent(st)}`);const now=period();if(now[0]!==a||now[1]!==b||now[2]!==st)return;sales=r.sales;more=r.more;sLoaded=true}catch(e){if(e.status)toast(why(e))}drawReport()}
 const act=async(...a)=>{const r=await api(...a);await refresh();return r};
@@ -204,7 +207,7 @@ const A={
  drop(v){const o=outbox.find(o=>o.doc.id===v);show(`<div class="dlg"><h2>Remove this sale?</h2><p>The ${gbp(o.doc.total)} sale from ${when(o.doc.ts)} was never sent to your account. Removing it deletes the only copy.</p><div class="end">${cancel}<button class="go" data-a="drop2" data-v="${esc(v)}">Remove sale</button></div></div>`)},drop2(v){outbox=outbox.filter(o=>o.doc.id!==v);keep();shut();draw()},
  gate(){signup=!signup;drawGate()},
  who(){const P=members.filter(m=>m.hasPin&&m.id!==me.id);show(`<div class="dlg"><h2>${esc(me.name)}</h2><p>Signed in as ${me.role==='owner'?'an owner':'a '+me.role} at ${esc(S().name)}.</p>${P.length?`<form data-f="swap" style="padding:0"><label>Hand this till to<select id="w-id">${P.map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</select></label><label>Their PIN<input id="w-pin" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></label>${err}<button class="dark">Switch</button></form>`:'<p class="dim">To hand over the till without signing out, an owner can set PINs under Setup, Team.</p>'}<div class="end"><button class="plain" data-a="logout" style="margin-right:auto">Sign out</button>${cancel}</div></div>`)},
- async logout(){if(outbox.some(o=>!o.sent)&&!A.sure){A.sure=true;return toast('Some sales have not been sent yet. They stay on this device. Press Sign out again to leave.')}A.sure=false;try{await api('POST','logout',{})}catch(e){return toast(why(e))}location.reload()},
+ async logout(){if(outbox.some(o=>!o.sent)&&!A.sure){A.sure=true;return toast('Some sales have not been sent yet. They stay on this device. Press Sign out again to leave.')}A.sure=false;try{await api('POST','logout',{});device.clear()}catch(e){return toast(why(e))}location.reload()},
  person(v){const m=team.find(x=>x.id===v)||{role:'cashier',active:true};show(`<form data-f="person" data-id="${esc(v||'')}"><h2>${v?'Edit person':'Add a person'}</h2><label>Name<input id="t-name" required maxlength="60" value="${esc(m.name)}"></label><label>Role<select id="t-role">${Object.keys(RANK).map(r=>`<option value="${r}"${r===m.role?' selected':''}>${r[0].toUpperCase()+r.slice(1)}</option>`).join('')}</select></label><label>${m.hasPin?'New PIN, if you want to change it':'PIN, to use a till that is signed in'}<input id="t-pin" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></label><p class="dim">4 to 8 digits for cashiers, 6 to 8 for managers and owners.</p><label>Email address, to sign in on their own<input id="t-email" type="email" maxlength="200" value="${esc(m.email)}" autocomplete="off"></label><label>${m.hasPassword?'New password, if you want to change it':'Password'}<input id="t-pw" type="password" maxlength="200" autocomplete="new-password"></label>${v?`<label class="ck"><input type="checkbox" id="t-active"${m.active?' checked':''}>Has access</label>`:''}${err}<div class="end">${cancel}<button class="dark">Save</button></div></form>`)},
  cat(v){cat=v;$('find').value='';drawGrid()},add(v){const p=products.find(x=>x.id===v);if(p)addLine({pid:p.id,name:p.name,price:priceAt(p),vat:p.vat,eat:!!p.eat,})},
  inc(i){basket[i].qty++;drawBasket()},dec(i){if(--basket[i].qty<1)basket.splice(i,1);if(!basket.length)disc=null;drawBasket()},
@@ -301,13 +304,15 @@ addEventListener('hashchange',route);
 /* start */
 const note=m=>{$('note').textContent=m||'';$('note').hidden=!m};
 let signup=false;function drawGate(){$('g-title').textContent=signup?'Create an account':'Sign in';$('g-new').hidden=!signup;$('g-new').style.display=signup?'grid':'none';for(const i of['g-biz','g-name'])$(i).required=signup;$('g-go').textContent=signup?'Create account':'Sign in';$('g-alt').textContent=signup?'Sign in instead':'Create an account for a business';$('g-pw').autocomplete=signup?'new-password':'current-password';$('g-err').textContent=''}
-function gate(){me=null;ear?.close();shut();note('');$('gate').hidden=false;drawGate();$('g-email').focus()}
+function gate(){device.clear();me=null;ear?.close();shut();note('');$('gate').hidden=false;drawGate();$('g-email').focus()}
 $('gform').addEventListener('submit',async e=>{e.preventDefault();const g=$('g-go'),v=i=>$(i).value.trim();if(signup&&$('g-pw').value.length<10)return $('g-err').textContent='Use a password of at least 10 characters.';g.disabled=true;
   try{await api('POST',signup?'signup':'login',{...(signup?{business:v('g-biz'),name:v('g-name')}:{}),email:v('g-email'),password:$('g-pw').value});$('g-pw').value='';await start()}catch(x){$('g-err').textContent=why(x)}g.disabled=false});
 function enter(b){space=b+'-';basket=ls.get('basket',[]);disc=ls.get('disc',null);mode=ls.get('mode','out');staff=ls.get('staff','');table=ls.get('table',null);store=ls.get('store','main');outbox=ls.get('outbox',[]);sales=[];team=[];dirty=false}
-let ear=null;function connect(){ear?.close();ear=new EventSource('/api/events');let lost=false;
+const offline=()=>note('Offline. You can keep selling; sales are sent when the connection is back.');
+let ear=null;function connect(){ear?.close();ear=new EventSource('/api/events');let lost=!$('note').hidden;
   ear.onopen=()=>{if(lost){lost=false;note('');refresh().then(flush).catch(()=>{});if(view()==='sales')loadSales()}};
-  ear.onerror=()=>{lost=true;note('Offline. You can keep selling; sales are sent when the connection is back.');if(ear.readyState===2)setTimeout(()=>me&&api('GET','state').then(()=>{connect();note('');flush()}).catch(()=>{if(me)setTimeout(connect,5000)}),3000)};
+  ear.onerror=()=>{lost=true;offline();if(ear.readyState===2)setTimeout(()=>me&&api('GET','state').then(()=>{connect();note('');flush()}).catch(()=>{if(me)setTimeout(connect,5000)}),3000)};
   ear.addEventListener('change',e=>{if(e.data==='sales'){if(view()==='sales')loadSales()}else refresh().catch(()=>{})})}
-async function start(){await refresh();$('gate').hidden=true;note('');fillShop();route();connect();flush()}
+async function start(){let off=false;try{await refresh()}catch(e){const s=(!e.status||e.status>=500)&&device.get();if(!s)throw e;use(s);off=true}$('gate').hidden=true;off?offline():note('');fillShop();route();connect();flush()}
 start().catch(e=>e.status===401?gate():note(why(e)+' Reload the page to try again.'));
+navigator.serviceWorker?.register('/sw.js').catch(()=>{});

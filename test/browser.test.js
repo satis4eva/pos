@@ -67,3 +67,14 @@ test('two tills and two stores stay in step, with stock control and scanning', a
   }
   assert.deepEqual([...h.errors, ...h2.errors], []);
 });
+
+test('a till reloads and sells with no connection, and forgets the business on sign-out', async () => {
+  const h = await till('Corner'), { p, c, t, tile } = h; await c('.pick [data-v=shop]'); await p.waitForSelector('.tile:has-text("Stoneware mug")');
+  await p.evaluate(() => navigator.serviceWorker.ready); await h.ctx.setOffline(true); await p.reload();
+  await p.waitForSelector('#note:has-text("Offline")'); await tile('Stoneware mug'); assert.equal(await t('#sum'), '£12.00'); await c('#payb'); await c('#dlg .go'); await p.waitForSelector('#saved.bad'); await c('[data-a=shut]');
+  await p.reload(); await p.waitForSelector('.tile:has-text("Stoneware mug")'); await h.ctx.setOffline(false);
+  await p.waitForFunction(() => fetch('/api/state').then(r => r.json()).then(s => s.levels.main['shop-stoneware-mug'] === 8), null, { timeout: 20000, polling: 500 }); await p.waitForSelector('#note', { state: 'hidden', timeout: 20000 });
+  await p.waitForFunction(() => localStorage.getItem(Object.keys(localStorage).find(k => k.endsWith('-outbox'))) === '[]');
+  await c('#me'); await c('[data-a=logout]'); await p.waitForSelector('#gate:not([hidden])'); assert.equal(await p.evaluate(() => localStorage.getItem('pos-state')), null);
+  await h.ctx.setOffline(true); await p.reload(); await p.waitForSelector('#note:has-text("No connection")'); assert.equal(await p.locator('.tile').count(), 0); assert.deepEqual(h.errors, []);
+});

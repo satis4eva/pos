@@ -8,7 +8,7 @@ A hosted point of sale and stock system for many industries. Each business signs
 - **Stock:** deliveries, counts, adjustments, transfers, suppliers, orders, reorder list, history, spreadsheet import.
 - **Stores:** separate stock, open orders, cash-up and optional prices for each store.
 - **People:** owners, managers and cashiers. Staff can take over a signed-in till with a PIN.
-- **Offline:** a till that is already open keeps selling and sends its sales when the connection returns. It cannot yet be opened or reloaded while offline.
+- **Offline:** a signed-in till can be opened or reloaded with no connection. It keeps selling, and sends its sales when the connection returns. Items, stock, refunds and reports need a connection.
 
 ## Run it locally
 
@@ -44,4 +44,3 @@ Point a domain at a server with Docker, copy `.env.example` to `.env`, fill in t
 - Plans and billing for the businesses that sign up, and a screen for you to manage them.
 - Card terminals, if payments should be taken inside the till.
 - The connection to DBS Commerce.
-- Opening the till while offline.
