@@ -1,0 +1,33 @@
+# Runs the POS, its database and HTTPS on one server. Copy .env.example to .env first.
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?set in .env}
+      POS_DB_PASSWORD: ${POS_DB_PASSWORD:?set in .env}
+    volumes:
+      - data:/var/lib/postgresql/data
+      - ./scripts/create-db.sh:/docker-entrypoint-initdb.d/create-db.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "psql -U postgres -d pos -c 'select 1'"]
+      interval: 5s
+      retries: 20
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgres://pos:${POS_DB_PASSWORD}@db:5432/pos
+      TRUST_PROXY: "1"
+  web:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [app]
+    ports: ["80:80", "443:443"]
+    command: caddy reverse-proxy --from ${DOMAIN:?set in .env} --to app:3000
+    volumes: ["certs:/data"]
+volumes:
+  data:
+  certs:

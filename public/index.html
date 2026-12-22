@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8">
+<title>Point of sale</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/fonts/inter/index.css"><link rel="stylesheet" href="/fonts/inter-tight/index.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#16191c);--card:light-dark(#fff,#24292e);--ink:light-dark(#0c0e10,#f2f4f5);--dim:light-dark(#4c565f,#a9b3bb);--line:light-dark(#bac3ca,#3a4249);--red:#e8251a;--redtx:light-dark(#b81409,#ff8379);--panel:light-dark(#0c0e10,#000);--head:"Inter Tight Variable",system-ui,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Inter Variable",system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+h1,h2,h3,p{margin:0}h1,h2,h3{font-family:var(--head);line-height:1.1}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:0 16px;border:0;border-radius:4px;background:var(--card);font-weight:600;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #2f7de1;outline-offset:2px}
+input,select,textarea{width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:4px;background:var(--card)}
+input[type=checkbox]{width:22px;min-height:22px;height:22px;flex:none;accent-color:var(--red)}
+.go{background:var(--red);color:#fff}.dark{background:var(--ink);color:var(--card)}.plain{background:none;border:1px solid var(--line)}
+.num{font-variant-numeric:tabular-nums}.dim{color:var(--dim)}.bad{color:var(--redtx);font-weight:600}
+header{display:flex;align-items:center;gap:8px 20px;padding:8px 16px;background:var(--card);flex-wrap:wrap}
+header h1{font-size:20px;margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+nav{display:flex;gap:4px}nav a{display:flex;align-items:center;min-height:44px;padding:0 12px;color:inherit;text-decoration:none;font-weight:600;border-radius:4px}
+nav a[aria-current]{background:var(--ink);color:var(--card)}
+#note{padding:8px 16px;background:var(--red);color:#fff;font-weight:500}#note[hidden]{display:none}
+main{flex:1;min-height:0;display:flex}
+main>section{flex:1;overflow:auto;padding:20px 16px 40px}main>section[hidden]{display:none}
+.wrap{max-width:1120px;margin:auto;display:grid;gap:20px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>h2{font-size:30px;margin-right:auto}
+#till{padding:0;display:grid;grid-template-columns:minmax(0,1fr) clamp(290px,36%,430px);overflow:hidden}
+#shelf{display:flex;flex-direction:column;gap:12px;padding:16px;min-height:0}
+#cats{display:flex;gap:6px;overflow-x:auto;flex:none}#cats button{flex:none;background:none}#cats [aria-pressed=true]{background:var(--ink);color:var(--card)}
+#grid{flex:1;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));grid-auto-rows:minmax(104px,auto);gap:8px;align-content:start;padding:3px}
+.tile{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;text-align:left;padding:12px;font-weight:500;line-height:1.25;gap:8px}
+.tile span:last-child{display:flex;justify-content:space-between;width:100%;gap:6px;align-items:baseline;flex-wrap:wrap}.tile b{font:600 19px var(--head)}.tile small{font-size:13px;font-weight:500}
+.tile:active{background:var(--ink);color:var(--card)}
+#basket{background:var(--panel);color:#fff;display:flex;flex-direction:column;min-height:0;--line:#3d444a;--dim:#b3bcc3;--redtx:#ff8379}
+#basket button{background:#2a3035;color:#fff}#basket .go{background:var(--red)}
+#total{padding:16px 16px 12px;border-bottom:1px solid var(--line)}#total b{display:block;font:600 clamp(48px,6.4vw,84px)/1 var(--head);letter-spacing:-.02em}
+#lines{flex:1;overflow:auto;padding:0 16px;list-style:none;margin:0}
+#lines li{padding:10px 0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center}
+.qty{display:flex;gap:4px;align-items:center}.qty button{width:44px;padding:0;font-size:20px}.qty input{width:56px;text-align:center;background:none;color:#fff;padding:4px}
+#acts{padding:12px 16px 16px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;border-top:1px solid var(--line)}
+#acts button{padding:0 6px}#acts .go{grid-column:1/-1;min-height:64px;font:600 24px var(--head)}
+#sums{grid-column:1/-1;display:flex;justify-content:space-between;gap:12px}#sums:empty{display:none}
+#bar{display:none}
+#opts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}#lines .num:nth-child(2){text-align:right}#opts:empty{display:none}#opts button,#opts select{flex:1 0 92px;width:auto;padding:0 8px}#opts select{background:#2a3035;color:#fff}#basket #opts [aria-pressed=true]{background:#fff;color:#0c0e10}
+.pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}.pick button{padding:16px;text-align:left;min-height:96px}.pick b{display:block;font:600 21px var(--head)}.pick span{font-weight:400}
+.tabs{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}.tabs button{min-height:76px;padding:6px}.tabs small{display:block;font-size:14px;font-weight:500}
+.empty{padding:32px 0;max-width:34ch}.empty h3{font-size:24px;margin-bottom:8px}#grid .empty{grid-column:1/-1}
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:4px}th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}th{font-size:14px;color:var(--dim);font-weight:500}.r{text-align:right}
+td button{padding:0 10px}
+.fig{display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr));gap:16px 24px;background:var(--panel);color:#fff;padding:20px;border-radius:4px;align-items:end}
+.fig b{display:block;font:600 28px/1.05 var(--head)}.fig div:first-child b{font-size:clamp(46px,8vw,84px)}.fig span{color:#b3bcc3}
+.top{display:grid;gap:8px}.top div{display:grid;grid-template-columns:minmax(0,12em) 1fr 7em;gap:12px;align-items:center}.top i{display:block;height:22px;background:var(--ink);min-width:2px}
+dialog{width:min(520px,calc(100vw - 24px));max-height:calc(100dvh - 24px);border:0;border-radius:6px;padding:0;background:var(--bg);color:var(--ink);overflow:auto}
+dialog::backdrop{background:#000a}
+dialog form,.dlg{display:grid;gap:14px;padding:20px}dialog h2{font-size:26px}
+label{display:grid;gap:4px;font-weight:500}label.ck{display:flex;align-items:center;gap:10px;min-height:44px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.end{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.due{background:var(--panel);color:#fff;padding:16px;border-radius:4px;display:flex;justify-content:space-between;align-items:baseline;gap:12px}.due b{font:600 46px/1 var(--head)}
+.rcpt{background:#fff;color:#111;padding:20px;font-size:15px;box-shadow:0 1px 0 #0003}.rcpt h3{font-size:20px;text-align:center}.rcpt p{text-align:center;white-space:pre-line;overflow-wrap:anywhere}
+.rcpt dl{margin:12px 0;padding:10px 0;border-block:1px dashed #888;display:grid;grid-template-columns:1fr auto;gap:4px 12px}.rcpt dd{margin:0;text-align:right}.rcpt .big{font-weight:700;font-size:20px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--card);padding:8px 8px 8px 16px;border-radius:4px;display:flex;gap:12px;align-items:center;min-height:52px;z-index:9;width:max-content;max-width:calc(100vw - 24px)}#toast[hidden]{display:none}
+#toast button{color:var(--ink)}#toast button:empty{display:none}
+@media(max-width:660px){header nav{order:1}#toast{bottom:80px}header h1{flex:1 0 40%}nav{width:100%;justify-content:space-between}nav a{padding:0 9px}
+#till{display:flex;flex-direction:column}#shelf{flex:1}
+#basket{display:none}#till.open #basket{display:flex;flex:1}#till.open #shelf{display:none}
+#bar{display:flex;justify-content:space-between;align-items:center;background:var(--panel);color:#fff;padding:0 16px;min-height:64px;border-radius:0;flex:none;font:600 22px var(--head)}
+.fig{grid-template-columns:1fr 1fr}.fig div:first-child{grid-column:1/-1}.fig b{font-size:22px}
+.top div{grid-template-columns:1fr 6em}.top i{grid-column:1/-1;grid-row:2;height:10px}
+th,td{padding:8px 6px;font-size:14px}.hide{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.row button{flex:none}
+#store{width:auto;max-width:200px;font-weight:600}
+#find-row{display:flex;gap:8px}#find-row input{flex:1}
+.fig.four{grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr))}.fig .warn b{color:#ff8379}
+.sheet{display:grid;gap:8px}.sheet div{display:grid;grid-template-columns:minmax(0,1fr) 84px 44px;gap:8px;align-items:center}.sheet.cost div{grid-template-columns:minmax(0,1fr) 76px 88px 44px}.sheet button{padding:0}
+fieldset{border:0;border-top:1px solid var(--line);padding:16px 0 0;margin:0;display:grid;gap:14px}legend{font:600 22px var(--head);padding:0 12px 0 0}
+#reader{background:#000;min-height:220px;border-radius:4px;overflow:hidden}#reader video{display:block;width:100%!important}
+#cam p{min-height:1.5em}.tag{font-size:14px;color:var(--dim)}
+#stock table small{display:block;font-size:14px;color:var(--dim)}
+@media(max-width:660px){nav a{padding:0 6px;font-size:15px}.fig.four{grid-template-columns:1fr 1fr}}
+#gate{position:fixed;inset:0;z-index:5;background:var(--bg);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);overflow:auto}#gate[hidden]{display:none}
+#gate>div{background:var(--panel);color:#fff;padding:clamp(24px,6vw,80px);display:flex;flex-direction:column;justify-content:flex-end;gap:16px}#gate>div h1{font-size:clamp(40px,6vw,84px);letter-spacing:-.02em;line-height:.98}#gate>div p{max-width:36ch;font-size:18px;color:#b3bcc3}
+#gate form{padding:clamp(24px,6vw,80px);display:grid;gap:14px;align-content:center;max-width:560px;width:100%}#gate form h2{font-size:32px}#gate .link{background:none;text-decoration:underline;padding:0;justify-self:start}
+[data-hide]{display:none!important}
+@media(max-width:760px){#gate{grid-template-columns:1fr;align-content:start}#gate>div{padding:24px 16px}#gate>div h1{font-size:40px}#gate form{padding:24px 16px}}
+@media print{body{display:block;overflow:visible;background:#fff}body>*:not(#dlg){display:none!important}#dlg{position:static;width:auto;max-height:none;background:#fff}#dlg .dlg{padding:0}#dlg .dlg>*:not(.rcpt){display:none}.rcpt{box-shadow:none;padding:0;width:72mm;font-size:12px}}
+</style></head><body>
+<div id="gate" hidden><div><h1>Point of sale</h1><p>Till, stock and every store in one place, set up for your industry.</p></div>
+<form id="gform"><h2 id="g-title">Sign in</h2><div id="g-new" style="display:grid;gap:14px" hidden><label>Business name<input id="g-biz" maxlength="60" autocomplete="organization"></label><label>Your name<input id="g-name" maxlength="60" autocomplete="name"></label></div>
+<label>Email address<input id="g-email" type="email" required maxlength="200" autocomplete="username"></label><label>Password<input id="g-pw" type="password" required maxlength="200" autocomplete="current-password"></label><p class="bad" id="g-err" role="alert"></p><button class="go" id="g-go">Sign in</button><button type="button" class="link" data-a="gate" id="g-alt">Create an account for a business</button></form></div>
+<header><h1 id="shop">Point of sale</h1><select id="store" aria-label="Store" hidden></select><nav aria-label="Screens"><a href="#till">Till</a><a href="#sales">Sales</a><a href="#products" data-min="manager">Products</a><a href="#stock" data-min="manager">Stock</a><a href="#shop-details" data-min="owner">Setup</a></nav><button id="me" class="plain" data-a="who" hidden></button></header>
+<div id="note" role="status">Loading…</div>
+<main>
+<section id="till">
+ <div id="shelf"><div id="find-row"><input id="find" type="search" placeholder="Search or scan a barcode" aria-label="Search or scan a barcode" autocomplete="off"><button data-a="camtill">Camera</button></div><div id="cats"></div><div id="grid"></div></div>
+ <div id="basket"><div id="total"><span id="count">No items</span><b class="num" id="sum">£0.00</b></div><ul id="lines"></ul>
+ <div id="acts"><div id="opts"></div><div id="sums"></div><button data-a="custom">Other item</button><button data-a="disc">Discount</button><button data-a="hold" id="holdb">Hold</button><button class="go" data-a="pay" id="payb">Take payment</button></div></div>
+ <button id="bar" data-a="flip"></button>
+</section>
+<section id="sales" hidden><div class="wrap"><div class="row"><h2>Sales</h2><select id="rstore" aria-label="Store to report on" style="width:auto" hidden></select><select id="range" aria-label="Period" style="width:auto"><option value="0">Today</option><option value="1">Yesterday</option><option value="7" data-min="manager">Last 7 days</option><option value="30" data-min="manager">Last 30 days</option></select><button data-a="cashup">Cash up</button><button data-a="csv" data-min="manager">Export CSV</button></div><div id="report" class="wrap" style="width:100%"></div></div></section>
+<section id="products" hidden><div class="wrap"><div class="row"><h2 id="ptitle">Products</h2><button data-a="unsample" id="unsb" hidden>Remove samples</button><button data-a="imp">Import list</button><button class="dark" data-a="edit">Add item</button></div><input id="pfind" type="search" placeholder="Find by name, barcode, supplier or detail" aria-label="Find an item"><div id="plist"></div></div></section>
+<section id="stock" hidden><div class="wrap"><div class="row"><h2 id="sttitle">Stock</h2><button class="dark" data-a="sheet" data-v="receive">Receive delivery</button><button data-a="sheet" data-v="count">Count stock</button><button data-a="sheet" data-v="adjust">Adjust</button><button data-a="sheet" data-v="transfer" id="trb">Transfer</button></div><div id="stfig"></div><div id="orders" class="wrap" style="width:100%"></div><div class="row"><input id="stfind" type="search" placeholder="Find an item" aria-label="Find an item in stock" style="flex:1 1 200px"><select id="stview" aria-label="Show" style="width:auto"><option value="all">All items</option><option value="low">Low or out</option><option value="log">History</option></select></div><div id="stlist"></div></div></section>
+<section id="shop-details" hidden><div class="wrap" style="max-width:640px"><h2 style="font-size:30px">Setup</h2>
+<div class="row"><p style="flex:1">Industry: <b id="s-type"></b></p><button data-a="types">Change industry</button></div>
+<form id="sform" style="display:grid;gap:24px">
+<fieldset><legend>Fit it to your industry</legend>
+<div class="two"><label>Your items are called<input id="s-items" maxlength="24"></label><label>Open orders are called<input id="s-held" maxlength="24"></label></div>
+<label>Extra details to keep on each item, separated by commas<input id="s-fields" maxlength="300" placeholder="Size, Colour, Expiry date"></label><p class="dim">A detail with “date” or “expiry” in its name becomes a date. Up to 8.</p>
+<label class="ck"><input type="checkbox" id="s-stock">Count stock on new items</label>
+<label class="ck"><input type="checkbox" id="s-eat">Ask eat in or takeaway, for VAT</label>
+<label class="ck"><input type="checkbox" id="s-tab">Keep a bill for each table, room or bay</label>
+<div class="two" id="s-spots"><label>Call each one<input id="s-spot" maxlength="16"></label><label>How many<input id="s-tables" inputmode="numeric"></label></div></fieldset>
+<fieldset><legend>Business</legend>
+<label>Business name<input id="s-name" maxlength="60"></label><label>Address and phone, printed on receipts<textarea id="s-addr" rows="3" maxlength="300"></textarea></label>
+<label class="ck"><input type="checkbox" id="s-cref">Cashiers can give refunds without a manager</label>
+<label class="ck"><input type="checkbox" id="s-reg">Registered for VAT</label><label>VAT number<input id="s-vatno" maxlength="20"></label>
+<label>Message at the foot of receipts<input id="s-foot" maxlength="140"></label><div class="two"><label>Starting cash in drawer (£)<input id="s-float" inputmode="decimal"></label><label>Usual reorder level<input id="s-low" inputmode="numeric"></label></div></fieldset>
+<button class="dark">Save setup</button></form>
+<fieldset><legend>Stores</legend><p class="dim">Each store has its own stock, open orders and cash-up. Items are shared, and a price can differ by store.</p><div id="stores"></div><button data-a="store" style="justify-self:start">Add a store</button></fieldset>
+<fieldset><legend>Team</legend><p class="dim">Cashiers ring up sales. Managers also handle items, stock, refunds and reports. Owners can do everything. Anyone with a PIN can take over a till that is signed in.</p><div id="team"></div><button data-a="person" style="justify-self:start">Add a person</button></fieldset></div></section>
+</main>
+<dialog id="dlg"></dialog>
+<dialog id="cam" aria-label="Scan with the camera"><div class="dlg"><h2>Scan a barcode</h2><div id="reader"></div><p id="camsay" role="status"></p><label>No live camera? Take or choose a photo of the barcode<input type="file" id="camfile" accept="image/*" capture="environment"></label><div class="end"><button class="dark" data-a="camstop">Done</button></div></div></dialog>
+<div id="toast" role="status" hidden><span></span><button></button></div>
+<script type="module" src="/app.js"></script></body></html>

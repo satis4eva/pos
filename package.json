@@ -1,0 +1,29 @@
+{
+  "name": "pos",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Multi-tenant point of sale and inventory for many industries",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch --env-file-if-exists=.env server/index.js",
+    "migrate": "node --env-file-if-exists=.env scripts/migrate.js",
+    "reset-password": "node --env-file-if-exists=.env scripts/reset-password.js",
+    "test": "node --test --test-concurrency=1 test/api.test.js test/money.test.js",
+    "test:browser": "node --test test/browser.test.js"
+  },
+  "dependencies": {
+    "@fastify/static": "^11.0.0",
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource-variable/inter-tight": "^5.3.1",
+    "fastify": "^5.12.10",
+    "html5-qrcode": "^2.3.8",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "playwright": "^1.63.0"
+  }
+}
